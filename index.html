@@ -40,6 +40,7 @@
 <body>
 <div id="wrap">
   <div id="top"><h1>老乡人小镇</h1><div id="hud">第1天 · 🪙500</div><div id="daybar"><div id="dayfill"></div></div></div>
+  <div id="expandrow" style="display:flex;gap:8px;justify-content:center;padding:4px"><button id="expCoins" style="border:2px solid #c96f2e;background:#fff8ea;border-radius:12px;padding:6px 12px;font-size:13px;color:#5b3a1e"></button><button id="expDonate" style="border:2px solid #2e9e7b;background:#eefaf4;border-radius:12px;padding:6px 12px;font-size:13px;color:#21543f"></button></div>
   <div id="rentrow"><span>🏠 租金</span><input id="rent" type="range" min="50" max="220" value="100" step="10"><span id="rentlb">正常 · 每户30/天</span></div>
   <canvas id="cv"></canvas>
   <div id="bar"></div>
@@ -50,7 +51,7 @@
 <script>
 "use strict";
 const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
-const N=12,DAY_MS=180000;
+let N=12;const DAY_MS=180000;
 // tiles: 0 empty 1 house 2 street 3 river 4 green 5 market 6 teahouse 7 plaza
 let grid=new Array(N*N).fill(0),seed=new Array(N*N).fill(0),born=new Array(N*N).fill(0);
 let tool=1,painting=false,lastCell=null,hintGone=false,downAt=0,downPos=null,moved=false;
@@ -101,7 +102,10 @@ let selected=null;
 
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.style.opacity=1;
   clearTimeout(t._h);t._h=setTimeout(()=>t.style.opacity=0,3400);}
-function hud(){document.getElementById('hud').textContent='第'+day+'天 · 🪙'+coins;}
+function hud(){document.getElementById('hud').textContent='第'+day+'天 · 🪙'+coins+' · 口碑'+reputation()+' · '+presentFolks().length+'户'+(medals.length?' · '+medals.join(' '):'');
+  const ec=document.getElementById('expCoins'),ed=document.getElementById('expDonate');
+  if(ec)ec.textContent=expandLv>=2?'🗺️ 已扩至最大':'🗺️ 金币扩张 '+(EXPAND_COST[expandLv]||'-');
+  if(ed)ed.textContent=expandLv>=2?'❤️ 乡亲安居':'❤️ 捐款扩张'+(canDonate()?'（可扩！）':'（幸福75+/5户）');}
 
 // BFS walking distance from home door over street/facility tiles to nearest facility of type
 function walkDist(home,type){
@@ -157,6 +161,70 @@ function refreshHappy(f){
 }
 folks.forEach(refreshHappy);
 
+// ---- batch3: 口碑/迁入/扩张/勋章 ----
+const POOL=[
+ {name:'何老师',desc:'退休教师 · 爱下棋喝茶',color:'#7a6fc9',w:{an:1.0,bian:0.9,huan:1.2,fu:1.0,ren:1.3},needs:{5:0.9,6:1.3,7:1.2},noise:true},
+ {name:'小芬一家',desc:'返乡创业的年轻人',color:'#2e9e7b',w:{an:1.0,bian:1.3,huan:0.9,fu:1.2,ren:1.0},needs:{5:1.3,6:0.8,7:0.9},noise:false},
+ {name:'老吴',desc:'修单车的老手艺人',color:'#8a6d3b',w:{an:1.1,bian:1.1,huan:0.8,fu:1.3,ren:1.1},needs:{5:1.1,6:1.0,7:1.0},noise:false},
+ {name:'阿珍',desc:'在镇上开花店',color:'#d46a9e',w:{an:0.9,bian:1.2,huan:1.3,fu:1.0,ren:1.2},needs:{5:1.0,6:1.0,7:1.1},noise:false},
+ {name:'大刘一家',desc:'三代同堂 · 热热闹闹',color:'#c9552e',w:{an:1.2,bian:1.2,huan:1.0,fu:1.2,ren:1.2},needs:{5:1.3,6:0.7,7:1.2},noise:false},
+ {name:'静姐',desc:'回乡养病的白领',color:'#4a90a4',w:{an:1.0,bian:0.8,huan:1.4,fu:0.9,ren:0.9},needs:{5:0.9,6:0.9,7:1.0},noise:true},
+];
+let poolIdx=0,expandLv=0,medals=[];
+const EXPAND_COST=[800,1600];
+function presentFolks(){return folks.filter(f=>!f.gone);}
+function avgHappy(){const p=presentFolks();return p.length?Math.round(p.reduce((s,f)=>s+f.happy,0)/p.length):0;}
+function reputation(){return Math.min(100,avgHappy()+Math.min(15,presentFolks().length*2));}
+function emptyHouses(){const occ=new Set(presentFolks().map(f=>f.home[0]+','+f.home[1]));const out=[];
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++)
+    if(at(x,y)===1&&!occ.has(x+','+y)&&DIRS.some(([dx,dy])=>at(x+dx,y+dy)===2))out.push([x,y]);
+  return out;}
+function maybeMoveIn(){
+  if(poolIdx>=POOL.length||presentFolks().length>=9)return;
+  const rep=reputation();if(rep<68)return;
+  const empties=emptyHouses();if(!empties.length)return;
+  const home=empties[Math.floor(Math.random()*empties.length)];
+  const base=POOL[poolIdx++];
+  const f={...base,id:folks.length,home,px:home[0],py:home[1]+1,tx:home[0],ty:home[1]+1,
+    happy:60,dims:{an:60,bian:30,huan:60,fu:60,ren:40},bubble:'',bubbleT:0,lowDays:0,packing:false,gone:false,phase:Math.random()*6.28};
+  folks.push(f);refreshHappy(f);
+  toast('🎉 '+f.name+'听说小镇口碑好（'+rep+'），搬进来了！');
+}
+function canDonate(){return avgHappy()>=75&&presentFolks().length>=5;}
+function expandTown(route){
+  if(expandLv>=2){toast('小镇已经扩到最大啦');return false;}
+  const cost=EXPAND_COST[expandLv];
+  if(route==='coins'){if(coins<cost){toast('🪙 金币不够扩张（需要'+cost+'）');return false;}coins-=cost;}
+  else{if(!canDonate()){toast('乡亲们还不够幸福，捐款扩张需要平均幸福75+、5户人家');return false;}}
+  const oldN=N,oldGrid=grid,oldSeed=seed;N+=2;
+  grid=new Array(N*N).fill(0);seed=new Array(N*N).fill(0);born=new Array(N*N).fill(0);
+  for(let y=0;y<oldN;y++)for(let x=0;x<oldN;x++){
+    grid[idx(x+1,y+1)]=oldGrid[y*oldN+x];seed[idx(x+1,y+1)]=oldSeed[y*oldN+x];}
+  folks.forEach(f=>{f.home=[f.home[0]+1,f.home[1]+1];f.px++;f.py++;f.tx++;f.ty++;});
+  expandLv++;
+  const medal=route==='coins'?'🏅开疆拓土':'🏅万家灯火';
+  medals.push(medal);
+  toast(route==='coins'?'🗺️ 小镇扩张了！获得勋章 '+medal:'❤️ 乡亲们主动捐钱扩镇！获得勋章 '+medal);
+  if(typeof onExpand==='function')onExpand();
+  hud();saveGame();return true;
+}
+
+function saveGame(){try{localStorage.setItem('laoxiangren-save',JSON.stringify(
+  {N,grid,seed,coins,day,rentPct,poolIdx,expandLv,medals,
+   folks:folks.map(f=>({name:f.name,home:f.home,gone:f.gone,lowDays:f.lowDays,packing:f.packing}))}));}catch(e){}}
+function loadGame(){try{const s=JSON.parse(localStorage.getItem('laoxiangren-save')||'null');
+  if(!s||!s.grid)return false;
+  N=s.N;grid=s.grid;seed=s.seed;born=new Array(N*N).fill(0);
+  coins=s.coins;day=s.day;rentPct=s.rentPct;poolIdx=s.poolIdx||0;expandLv=s.expandLv||0;medals=s.medals||[];
+  const all=[...FAMILIES,...POOL];
+  folks=s.folks.map((sf,i)=>{const base=all.find(a=>a.name===sf.name)||FAMILIES[0];
+    return {...base,id:i,home:sf.home,px:sf.home[0],py:sf.home[1]+1,tx:sf.home[0],ty:sf.home[1]+1,
+    happy:60,dims:{an:60,bian:30,huan:60,fu:60,ren:40},bubble:'',bubbleT:0,
+    lowDays:sf.lowDays||0,packing:!!sf.packing,gone:!!sf.gone,phase:Math.random()*6.28};});
+  folks.forEach(refreshHappy);return true;}catch(e){return false;}}
+
+loadGame();hud();
+
 function settleDay(){
   day++;let income=0;
   folks.forEach(f=>{
@@ -171,7 +239,7 @@ function settleDay(){
     }else if(f.happy>=45){if(f.packing)toast('😊 '+f.name+'把行李又拆开了，决定留下');
       f.lowDays=0;f.packing=false;refreshHappy(f);}
   });
-  coins+=income;hud();
+  coins+=income;maybeMoveIn();hud();saveGame();
   if(income>0)toast('🌅 第'+day+'天 · 收到租金 🪙'+income);
   if(selected)showCard(selected);
 }
@@ -479,7 +547,7 @@ setTimeout(()=>toast('🏮 三户乡亲住进来了，点他们看看过得怎�
 requestAnimationFrame(draw);
 window.__game={folks,grid,paintCell,settleDay,refreshHappy,setTool(v){tool=v;},
   setRent(v){rentPct=v;rentEl.value=v;rentLabel();folks.forEach(f=>{if(!f.gone)refreshHappy(f);});},
-  get coins(){return coins;},get day(){return day;}};
+  get coins(){return coins;},get day(){return day;},reputation,avgHappy,expandTown,canDonate,get N(){return N;},get medals(){return medals;},setCoins(v){coins=v;}};
 </script>
 </body>
 </html>
