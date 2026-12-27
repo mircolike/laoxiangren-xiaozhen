@@ -298,13 +298,16 @@ function drawTile(x,y,now){
     for(let i=0;i<3;i++){const yy=cy-TH*.25+i*TH*.25,off=Math.sin(now/700+s+i)*TW*.06;
       ctx.beginPath();ctx.moveTo(cx-TW*.3+off,yy);
       ctx.quadraticCurveTo(cx,yy-TH*.12,cx+TW*.3+off,yy);ctx.stroke();}
-    if(DIRS.some(([dx,dy])=>at(x+dx,y+dy)===2)){
-      ctx.strokeStyle='#8a5a3b';ctx.lineWidth=TH*.34;
-      ctx.beginPath();ctx.moveTo(cx-TW*.42,cy+TH*.1);
-      ctx.quadraticCurveTo(cx,cy-TH*.55,cx+TW*.42,cy+TH*.1);ctx.stroke();
-      ctx.strokeStyle='#a9744a';ctx.lineWidth=2;
-      ctx.beginPath();ctx.moveTo(cx-TW*.42,cy-TH*.02);
-      ctx.quadraticCurveTo(cx,cy-TH*.66,cx+TW*.42,cy-TH*.02);ctx.stroke();}}
+    const crossX=at(x-1,y)===2&&at(x+1,y)===2,crossY=at(x,y-1)===2&&at(x,y+1)===2;
+    if(crossX||crossY){ // 石桥：只在街道穿河处出现
+      ctx.strokeStyle='#8a5a3b';ctx.lineWidth=TH*.3;
+      ctx.beginPath();
+      if(crossX){ctx.moveTo(cx-TW*.42,cy+TH*.1);
+        ctx.quadraticCurveTo(cx,cy-TH*.5,cx+TW*.42,cy+TH*.1);}
+      else{ctx.moveTo(cx-TW*.21,cy-TH*.32);
+        ctx.quadraticCurveTo(cx,cy-TH*.62,cx+TW*.21,cy+TH*.42);}
+      ctx.stroke();
+      ctx.strokeStyle='#c9a06a';ctx.lineWidth=2;ctx.stroke();}}
   if(t===4){poly(diamond(cx,cy,TW*.94,TH*.94),'#a8c686');
     if(rnd(s)>.4){ctx.strokeStyle='#6e4a35';ctx.lineWidth=TW*.07;
       ctx.beginPath();ctx.moveTo(cx,cy+TH*.2);ctx.lineTo(cx,cy-TH*.55);ctx.stroke();
@@ -402,6 +405,7 @@ function draw(){
 function paintCell(x,y){
   const i=idx(x,y);
   if(grid[i]===tool)return;
+  if(folks.some(f=>!f.gone&&f.home[0]===x&&f.home[1]===y)){toast('🏠 乡亲还住着呢，不能拆');return;}
   if(COST[tool]){if(coins<COST[tool]){toast('🪙 金币不够，先收几天租金');return;}
     coins-=COST[tool];hud();}
   grid[i]=tool;seed[i]=Math.random()*999;born[i]=performance.now();
