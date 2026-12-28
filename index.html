@@ -44,7 +44,6 @@
 <button id="btnInvite" style="border:2px solid #7a6fc9;background:#f3f0ff;border-radius:12px;padding:5px 9px;font-size:13px;white-space:nowrap;color:#463a7a">💌 邀请</button>
 <button id="btnMusic" style="border:2px solid #e3cf9f;background:#fff8ea;border-radius:12px;padding:5px 9px;font-size:13px;white-space:nowrap;color:#5b3a1e">🎵 音乐</button>
 <button id="btnFF" style="border:2px solid #e3cf9f;background:#fff8ea;border-radius:12px;padding:5px 9px;font-size:13px;white-space:nowrap;color:#5b3a1e">⏩ 明天</button>
-<button id="btnGhost" style="border:2px solid #e3cf9f;background:#fff8ea;border-radius:12px;padding:5px 9px;font-size:13px;white-space:nowrap;color:#5b3a1e">👁 透视</button>
 <button id="btnRecords" style="border:2px solid #e3cf9f;background:#fff8ea;border-radius:12px;padding:5px 9px;font-size:13px;white-space:nowrap;color:#5b3a1e">📜 纪录</button></div>
 <div id="expandrow" style="display:flex;gap:8px;justify-content:center;padding:4px"><button id="expCoins" style="border:2px solid #c96f2e;background:#fff8ea;border-radius:12px;padding:6px 12px;font-size:13px;color:#5b3a1e"></button><button id="expDonate" style="border:2px solid #2e9e7b;background:#eefaf4;border-radius:12px;padding:6px 12px;font-size:13px;color:#21543f"></button></div>
   <div id="rentrow"><span>🏠 租金</span><input id="rent" type="range" min="50" max="220" value="100" step="10"><span id="rentlb">正常 · 每户30/天</span></div>
@@ -66,7 +65,7 @@ const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 let N=12;const DAY_MS=180000;
 // tiles: 0 empty 1 house 2 street 3 river 4 green 5 market 6 teahouse 7 plaza
 let grid=new Array(N*N).fill(0),seed=new Array(N*N).fill(0),born=new Array(N*N).fill(0);
-let tool=1,painting=false,lastCell=null,hintGone=false,downAt=0,downPos=null,moved=false;
+let tool=null,painting=false,lastCell=null,hintGone=false,downAt=0,downPos=null,moved=false;
 let coins=500,day=1,dayStart=performance.now(),rentPct=100;
 const TOOLS=[
  {id:1,ic:'🏠',lb:'住宅'},{id:2,ic:'🛣️',lb:'街道'},{id:3,ic:'🌊',lb:'河道'},
@@ -78,9 +77,14 @@ const bar=document.getElementById('bar');
 TOOLS.forEach(t=>{
   const d=document.createElement('div');d.className='tool'+(t.id===tool?' on':'');
   d.innerHTML='<div class="ic">'+t.ic+'</div><div class="lb">'+t.lb+'</div>';
-  d.onclick=()=>{tool=t.id;[...bar.children].forEach((c,i)=>c.classList.toggle('on',TOOLS[i].id===tool));};
+  d.onclick=()=>selectTool(t.id);
   bar.appendChild(d);
 });
+function syncToolBar(){[...bar.children].forEach((c,i)=>c.classList.toggle('on',TOOLS[i].id===tool));}
+function selectTool(id){ // 再点已选刷子 = 取消勾选（无刷子时可拖动/缩放地图）
+  tool=(tool===id)?null:id;syncToolBar();hoverCell=null;
+  if(tool===null)toast('🗺️ 已取消刷子：拖动地图、双指缩放，点小人看他们');
+}
 function rnd(s){let x=Math.sin(s*127.1+311.7)*43758.5453;return x-Math.floor(x);}
 function idx(x,y){return y*N+x;}
 function inside(x,y){return x>=0&&y>=0&&x<N&&y<N;}
@@ -209,7 +213,7 @@ const SPRITE_OF={'陈伯陈婶':'p_elder','阿强一家':'p_young','莲姐':'p_s
  '小芬一家':'p_girl','老吴':'p_craft','阿珍':'p_flower','大刘一家':'p_young','静姐':'p_flower'};
 // ---- night2: 小人自主建设（积蓄/房屋等级/施工）+ 四向 + 透视建造 ----
 let gridLv=new Array(N*N).fill(1); // 每格房屋等级 0破败 1普通 2小康 3富裕（空房也记）
-let ghostMode=false,hoverCell=null,paintingNow=false,rentEff=100; // 租金上调限速，防隔日拉满套利
+let hoverCell=null,paintingNow=false,rentEff=100; // 租金上调限速，防隔日拉满套利
 const LV_NAME=['破败','普通','小康','富裕'];
 const LV_COST={1:80,2:180,3:420};
 function incomeOf(f){
@@ -290,7 +294,10 @@ function dailyHousehold(f){
     }
   }else f.debtDays=0;
 }
-function ghostOn(){return ghostMode||paintingNow;}
+function tileAlpha(t){ // 自动透视：选中刷子时其他类型地块半透明；无刷子/橡皮时全部正常
+  if(tool===null||tool===0||t===0)return 1;
+  return t===tool?1:0.32;
+}
 
 
 // ---- batch4 content: seasons / market day / bully / special families / records ----
@@ -404,7 +411,7 @@ function dailyContentEvents(){
 }
 // ---- tutorial / records ----
 const TUTORIAL=[
- ['🏮 欢迎回乡','目标很简单：让乡亲住得舒心，小镇慢慢热闹起来。先点下方「菜市场」，再点街道旁的空地放下它——建在街边，乡亲才走得到。'],
+ ['🏮 欢迎回乡','目标很简单：让乡亲住得舒心，小镇慢慢热闹起来。先点下方「菜市场」，再点街道旁的空地放下它——建在街边，乡亲才走得到。刷子只能刷空地；再点一次刷子取消，就能拖动地图、双指缩放。'],
  ['💬 听乡亲说话','乡亲头顶的气泡就是心愿，照着做他们就更幸福。点任意一位乡亲，看他哪方面不满意。长期住不好，他们会搬走哦。'],
  ['🏠 租金和口碑','约3分钟一天，每天收一次租金。租金低，乡亲幸福、口碑涨，新邻居会搬来；租金太高收入多但人会走。先保持适中，把菜市场、茶馆、广场建齐再说。']];
 function showTutorial(step){
@@ -539,10 +546,6 @@ document.getElementById('expCoins').onclick=()=>expandTown('coins');
 document.getElementById('expDonate').onclick=()=>expandTown('donate');
 document.getElementById('btnMusic').onclick=e=>{e.target.textContent=toggleMusic()?'🔇 音乐':'🎵 音乐';};
 document.getElementById('btnRecords').onclick=()=>showRecords();
-document.getElementById('btnGhost').onclick=e=>{ghostMode=!ghostMode;
-  e.target.textContent=ghostMode?'👁 透视开':'👁 透视';
-  e.target.style.background=ghostMode?'#ffe9c9':'#fff8ea';
-  toast(ghostMode?'👁 透视模式：高楼变透明，后排也能建':'透视模式关');};
 document.getElementById('btnFF').onclick=()=>{dayStart=performance.now();settleDay();};
 if(!tutorialSeen)setTimeout(()=>showTutorial(0),400);
 else if(lastSeen&&Date.now()-lastSeen>3600000){const gift=Math.min(200,presentFolks().length*20);
@@ -580,10 +583,39 @@ function pop(pitch){try{AC=AC||new (window.AudioContext||window.webkitAudioConte
 
 // ---- geometry ----
 let W=0,H=0,TW=0,TH=0,OX=0,OY=0,DPR=1;
+// 相机：viewScale=1 为整图适配一屏；panX/panY 平移偏移（像素）
+let viewScale=1,panX=0,panY=0,fitTW=0,baseOY=0;
+function fitView(){ // 整图（含建筑高度）适配画布
+  fitTW=Math.min(W*0.98/N,H*0.96/(N/2+1.9));
+  baseOY=H/2-(N*fitTW/2)/2+fitTW*0.55;
+  applyView();
+}
+function applyView(){TW=fitTW*viewScale;TH=TW/2;
+  OX=W/2+panX;OY=H/2+(baseOY-H/2)*viewScale+panY; // 绕画布中心缩放
+  clampView();}
+function clampView(){ // 不能把地图拖丢：地图中心保持在画布范围内留边
+  const mx=N*TW/2,my=(N*TH)/2+TW*0.9;
+  panX=Math.max(-mx,Math.min(mx,panX));
+  const cy0=H/2+(baseOY-H/2)*viewScale;
+  panY=Math.max(-my-(cy0-H/2),Math.min(my-(cy0-H/2),panY));
+  OX=W/2+panX;OY=cy0+panY;
+}
+function panBy(dx,dy){panX+=dx;panY+=dy;clampView();}
+function setZoom(scale,cx,cy){ // 绕 (cx,cy) 缩放，0.7–2.5 倍于适配尺寸
+  const ns=Math.max(0.7,Math.min(2.5,scale));
+  if(cx===undefined){cx=W/2;cy=H/2;}
+  const k=ns/viewScale;
+  panX=cx-W/2-(cx-W/2-panX)*k;
+  const cy0=H/2+(baseOY-H/2)*viewScale,cy1=H/2+(baseOY-H/2)*ns;
+  panY=cy-cy1-(cy-(cy0+panY))*k;
+  viewScale=ns;applyView();
+}
+function resetView(){viewScale=1;panX=0;panY=0;fitView();}
+function onExpand(){resetView();}
 function resize(){DPR=Math.min(window.devicePixelRatio||1,1.5);
   const r=cv.getBoundingClientRect();W=r.width;H=r.height;
   cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0);
-  TW=Math.min(W/(N*0.88),H/(N*0.62));TH=TW/2;OX=W/2;OY=H/2-(N*TH)/2+TH*0.4;}
+  fitView();}
 function iso(x,y){return [OX+(x-y)*TW/2,OY+(x+y)*TH/2];}
 function pick(px,py){const dx=(px-OX)/(TW/2),dy=(py-OY)/(TH/2);
   const x=Math.round((dx+dy)/2),y=Math.round((dy-dx)/2);
@@ -677,7 +709,8 @@ function drawTile(x,y,now){
   const gnd=seasonIdx()===3?((x+y)%2?'#f2e8d0':'#eadbb8'):seasonIdx()===2?((x+y)%2?'#ecd9a8':'#e5cd92'):((x+y)%2?'#e8d9ae':'#e2d09e');
   poly(diamond(cx,cy,TW,TH),t===3?'#6fc3cf':gnd,'rgba(160,130,80,.25)');
   if(t===0)return;
-  ctx.save();ctx.translate(cx,cy);ctx.scale(bounce,bounce);ctx.translate(-cx,-cy);
+  ctx.save();ctx.globalAlpha=tileAlpha(t);
+  ctx.translate(cx,cy);ctx.scale(bounce,bounce);ctx.translate(-cx,-cy);
   if(t===2){poly(diamond(cx,cy,TW*.96,TH*.96),'#c9b18c');
     ctx.fillStyle='rgba(120,95,60,.35)';
     for(let i=0;i<5;i++){const a=rnd(s+i)*6.28,r=rnd(s+i+9)*TW*.3;
@@ -703,7 +736,7 @@ function drawTile(x,y,now){
       ctx.stroke();
       ctx.strokeStyle='#c9a06a';ctx.lineWidth=2;ctx.stroke();}}
   if(t===4){poly(diamond(cx,cy,TW*.94,TH*.94),seasonIdx()===3?'#b9c4a4':'#a8c686');
-    if(rnd(s+21)>.55){if(ghostOn())ctx.globalAlpha=0.4;const ok=drawSprite('banyan',cx,cy+TH*.4,TW*1.25);ctx.globalAlpha=1;if(ok){ctx.restore();return;}}
+    if(rnd(s+21)>.55){const ok=drawSprite('banyan',cx,cy+TH*.4,TW*1.25);if(ok){ctx.restore();return;}}
     if(rnd(s)>.4){ctx.strokeStyle='#6e4a35';ctx.lineWidth=TW*.07;
       ctx.beginPath();ctx.moveTo(cx,cy+TH*.2);ctx.lineTo(cx,cy-TH*.55);ctx.stroke();
       const greens=['#5d8a4a','#6f9e57','#4e7a3e'];
@@ -723,7 +756,6 @@ function drawTile(x,y,now){
              lv>=3?'house_rich'+Math.floor(rnd(s+11)*2):
              'house'+Math.floor(rnd(s+11)*3);
     const hgt=TW*(lv>=3?1.78:lv===2?1.62:1.52);
-    if(ghostOn())ctx.globalAlpha=0.32;
     if(!drawSprite(hn,cx,cy+TH*.52,hgt))drawHouse(cx,cy,s,x,y);
     if(folk&&folk.buildDays>0){drawSprite('scaffold',cx,cy+TH*.55,TW*1.7);
       ctx.font=Math.round(TW*.34)+'px sans-serif';ctx.textAlign='center';
@@ -733,7 +765,6 @@ function drawTile(x,y,now){
       if(folk.decor>=2)ctx.fillText('🏮',cx+TW*.42,cy-TH*.55);
       if(folk.decor>=3&&lv<3)drawSprite('stall',cx+TW*.42,cy+TH*.62,TW*.55);}
     if(lv>=3)drawSprite('stall',cx+TW*.42,cy+TH*.62,TW*.62);
-    ctx.globalAlpha=1;
     if(lv===2){ // 小康：遮阳棚+招牌+灯笼，一眼可辨
       poly([[cx-TW*.42,cy-TH*.28],[cx+TW*.42,cy-TH*.28],[cx+TW*.34,cy-TH*.02],[cx-TW*.34,cy-TH*.02]],'#7fae63');
       ctx.fillStyle='#a93226';ctx.fillRect(cx-TW*.16,cy-TH*1.02,TW*.32,TH*.3);
@@ -751,9 +782,7 @@ function drawTile(x,y,now){
       ctx.ellipse(cx+TW*.34,cy-TH*.7,TW*.07,TH*.13,0,0,6.29);ctx.fill();}}
   if(t>=5){const fn=t===5?'market':t===6?'teahouse':'banyan';
     poly(diamond(cx,cy,TW*.96,TH*.96),t===7?'#d9c9a3':'#e6d3a8');
-    if(ghostOn())ctx.globalAlpha=0.32;
-    if(!drawSprite(fn,cx,cy+TH*.52,TW*(t===7?1.7:1.52)))drawFacility(cx,cy,t);
-    ctx.globalAlpha=1;}
+    if(!drawSprite(fn,cx,cy+TH*.52,TW*(t===7?1.7:1.52)))drawFacility(cx,cy,t);}
   ctx.restore();
 }
 // ---- little people ----
@@ -761,30 +790,29 @@ function stepFolks(now,dt){
   folks.forEach(f=>{
     if(f.gone)return;
     const dx=f.tx-f.px,dy=f.ty-f.py,dist=Math.hypot(dx,dy);
-    if(dist<0.04){
-      f.idleT=(f.idleT||0)+dt;if(f.idleT>4)f.dir='front';
-      if(Math.random()<dt*0.25){ // pick a neighbouring walkable tile
+    if(dist<0.02){ // 到达后停一会儿再走下一段，避免不停转向抖动
+      f.px=f.tx;f.py=f.ty;
+      f.pauseT=(f.pauseT===undefined?Math.random()*2:f.pauseT)-dt;
+      if(f.pauseT<=0){
         const opts=DIRS.map(([a,b])=>[Math.round(f.px)+a,Math.round(f.py)+b])
           .filter(([x,y])=>inside(x,y)&&(at(x,y)===2||at(x,y)>=5));
         if(opts.length){const [nx,ny]=opts[Math.floor(Math.random()*opts.length)];f.tx=nx;f.ty=ny;}
+        f.pauseT=1.5+Math.random()*2.5;
       }
-    }else{const sp=dt*0.55;f.dir=dirFromMove(dx,dy);f.idleT=0;f.px+=dx/dist*Math.min(sp,dist);f.py+=dy/dist*Math.min(sp,dist);}
+    }else{ // 正面图沿直线匀速平滑移动
+      const sp=dt*0.5;f.px+=dx/dist*Math.min(sp,dist);f.py+=dy/dist*Math.min(sp,dist);
+    }
   });
 }
 function drawFolk(f,now){
   if(f.gone)return;
   const [cx,cy]=iso(f.px,f.py);
-  const moving=Math.hypot(f.tx-f.px,f.ty-f.py)>=0.04;
-  const bob=moving?Math.abs(Math.sin(now/180+f.phase))*TH*.07:0;
+  const bob=0; // 不做假走路晃动
   const r=TW*.13;
   ctx.fillStyle='rgba(90,60,30,.25)';ctx.beginPath();
   ctx.ellipse(cx,cy+TH*.16,r*1.1,r*.45,0,0,6.29);ctx.fill();
   const spr=f.sprite||SPRITE_OF[f.name];
-  const dirSpr=spr?(f.dir==='back'?spr+'_back':(f.dir==='left'||f.dir==='right')?spr+'_side':spr):null;
-  const sway=(f.dir&&f.dir!=='front')?Math.sin(now/180+f.phase)*0.05:0;
-  ctx.save();ctx.translate(cx,cy+TH*.22);ctx.rotate(sway);ctx.translate(-cx,-(cy+TH*.22));
-  const drewSprite=dirSpr&&drawSprite(dirSpr,cx,cy+TH*.22-bob,TW*.95,f.dir==='right'||(f.dir==='back'&&(f.tx-f.px)>0));
-  ctx.restore();
+  const drewSprite=spr&&drawSprite(spr,cx,cy+TH*.22,TW*.95,false); // 始终正面图
   if(!drewSprite){ctx.fillStyle=f.color; // chubby body
   ctx.beginPath();ctx.ellipse(cx,cy-TH*.18-bob,r*1.05,r*1.25,0,0,6.29);ctx.fill();
   ctx.fillStyle='#f7d9b0'; // head
@@ -823,12 +851,11 @@ function drawBully(now){
   if(!['tamed','reformed','pending'].includes(bullyState))return;
   let bx=Math.floor(N/2),by=7;
   outer:for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(at(x,y)===7){bx=x;by=y+1;break outer;}
-  const patrol=Math.sin(now/2600)*1.6; // 老乡人在广场边巡逻，朝向随方向变
+  const patrol=Math.sin(now/2600)*1.6; // 老乡人在广场边巡逻，正面图平滑移动
   const [cx,cy]=iso(bx+patrol,by);
-  const bdir=Math.cos(now/2600)>0.25?'right':Math.cos(now/2600)<-0.25?'left':'front';
   ctx.fillStyle='rgba(90,60,30,.25)';ctx.beginPath();
   ctx.ellipse(cx,cy+TH*.16,TW*.14,TW*.06,0,0,6.29);ctx.fill();
-  drawSprite(bdir==='front'?'p_bully':'p_bully_side',cx,cy+TH*.22-Math.abs(Math.sin(now/180))*TH*.05,TW*1.0,bdir==='right');
+  drawSprite('p_bully',cx,cy+TH*.22,TW*1.0,false);
   if(bullyBubble&&((now/6000)%1)<0.6){
     ctx.font='12px sans-serif';const tw=ctx.measureText(bullyBubble).width+16;
     ctx.fillStyle='rgba(255,253,246,.95)';ctx.strokeStyle='#e3cf9f';
@@ -836,11 +863,11 @@ function drawBully(now){
     ctx.fillStyle='#5b3a1e';ctx.textAlign='center';ctx.fillText(bullyBubble,cx,cy-TH*1.7+15);}
 }
 function drawHoverPreview(now){
-  if(!ghostOn()||!hoverCell)return;
+  if(tool===null||!hoverCell)return;
   const [hx,hy]=hoverCell;if(!inside(hx,hy))return;
   const [cx,cy]=iso(hx,hy);
   const occupied=!!folkAt(hx,hy);
-  const invalid=occupied||(COST[tool]&&(at(hx,hy)===2||coins<COST[tool]));
+  const invalid=occupied||(tool===0?at(hx,hy)===0:at(hx,hy)!==0)||(COST[tool]&&coins<COST[tool]);
   ctx.lineWidth=2.5;
   poly(diamond(cx,cy,TW*1.02,TH*1.02),invalid?'rgba(217,79,48,.40)':'rgba(111,158,87,.42)',invalid?'#d94f30':'#4e7a3e');
   const ic=(TOOLS.find(t=>t.id===tool)||{}).ic||'';
@@ -893,14 +920,17 @@ function draw(){
 }
 // ---- interaction ----
 function paintCell(x,y){
+  if(tool===null)return false;
   const i=idx(x,y);
-  if(grid[i]===tool)return;
   if(folks.some(f=>!f.gone&&f.home[0]===x&&f.home[1]===y)){
     if(Date.now()-(paintCell._occT||0)>4000){paintCell._occT=Date.now();
-      toast('🏠 这是乡亲自家的地块，他们自己打理');}return;}
-  if(COST[tool]&&grid[i]===2){toast('🛣️ 街道上不能建，选街边的空地');return;}
+      toast('🏠 这是乡亲自家的地块，他们自己打理');}return false;}
+  if(tool!==0&&grid[i]!==0){ // 只能刷空地，不能覆盖已有地块
+    if(Date.now()-(paintCell._occT||0)>4000){paintCell._occT=Date.now();
+      toast('🚧 这里已经有东西了，只能刷空地；想改先用橡皮擦掉');}return false;}
+  if(tool===0&&grid[i]===0)return false;
   if(tool===0&&COST[grid[i]]){coins+=Math.floor(COST[grid[i]]/2);toast('🧽 拆除了设施，退回一半金币');}
-  if(COST[tool]){if(coins<COST[tool]){toast('🪙 金币不够，等明天收了租金再建');return;}
+  if(COST[tool]){if(coins<COST[tool]){toast('🪙 金币不够，等明天收了租金再建');return false;}
     coins-=COST[tool];hud();}
   grid[i]=tool;if(tool===1)gridLv[i]=1;seed[i]=Math.random()*999;born[i]=performance.now();
   const [cx,cy]=iso(x,y);
@@ -909,6 +939,7 @@ function paintCell(x,y){
   hintGone=true;
   folks.forEach(f=>{if(!f.gone)refreshHappy(f);});hud();
   if(selected)showCard(selected);
+  return true;
 }
 function paintLine(a,b){const steps=Math.max(Math.abs(b[0]-a[0]),Math.abs(b[1]-a[1]),1);
   for(let i=0;i<=steps;i++)
@@ -933,27 +964,57 @@ function showCard(f){
 }
 document.getElementById('cardclose').onclick=()=>{
   document.getElementById('card').classList.remove('show');selected=null;};
+const pointers=new Map();let pinchDist=0,panLast=null;
 cv.addEventListener('pointerdown',e=>{
-  painting=true;moved=false;downAt=performance.now();downPos=pos(e);
-  hoverCell=pick(...downPos);
   cv.setPointerCapture(e.pointerId);
-  const c=pick(...downPos);lastCell=c;
+  pointers.set(e.pointerId,pos(e));
+  if(tool!==null){ // 选中刷子：只刷，不平移不缩放（多指忽略）
+    if(pointers.size>1)return;
+    painting=true;moved=false;downAt=performance.now();downPos=pos(e);
+    hoverCell=pick(...downPos);lastCell=hoverCell;
+  }else{ // 无刷子：拖动平移 / 双指缩放 / 点小人
+    painting=false;moved=false;downAt=performance.now();downPos=pos(e);
+    panLast=pos(e);
+    if(pointers.size===2){const [a,b]=[...pointers.values()];
+      pinchDist=Math.hypot(a[0]-b[0],a[1]-b[1]);}
+  }
 });
 cv.addEventListener('pointermove',e=>{
-  const p0=pos(e);hoverCell=pick(...p0);
-  if(!painting)return;
-  const p=p0;
-  if(Math.hypot(p[0]-downPos[0],p[1]-downPos[1])>14){moved=true;paintingNow=true;}
-  if(!moved)return;
-  const c=pick(...p);
-  if(c&&lastCell&&(c[0]!==lastCell[0]||c[1]!==lastCell[1])){paintLine(lastCell,c);lastCell=c;}
-  else if(c&&!lastCell){paintCell(c[0],c[1]);lastCell=c;}
+  const p=pos(e);
+  if(pointers.has(e.pointerId))pointers.set(e.pointerId,p);
+  if(tool!==null){
+    hoverCell=pick(...p);
+    if(!painting||pointers.size>1)return;
+    if(Math.hypot(p[0]-downPos[0],p[1]-downPos[1])>14){moved=true;paintingNow=true;}
+    if(!moved)return;
+    const c=pick(...p);
+    if(c&&lastCell&&(c[0]!==lastCell[0]||c[1]!==lastCell[1])){paintLine(lastCell,c);lastCell=c;}
+    else if(c&&!lastCell){paintCell(c[0],c[1]);lastCell=c;}
+    return;
+  }
+  // 无刷子：平移/缩放
+  if(pointers.size===2){
+    const [a,b]=[...pointers.values()];
+    const d=Math.hypot(a[0]-b[0],a[1]-b[1]);
+    if(pinchDist>0&&d>0)setZoom(viewScale*d/pinchDist,(a[0]+b[0])/2,(a[1]+b[1])/2);
+    pinchDist=d;moved=true;return;
+  }
+  if(pointers.size===1&&panLast){
+    if(Math.hypot(p[0]-downPos[0],p[1]-downPos[1])>8)moved=true;
+    if(moved)panBy(p[0]-panLast[0],p[1]-panLast[1]);
+    panLast=p;
+  }
 });
-cv.addEventListener('pointerup',e=>{
-  painting=false;paintingNow=false;
+function endPointer(e,cancelled){
+  pointers.delete(e.pointerId);
+  if(pointers.size<2)pinchDist=0;
+  if(pointers.size===1)panLast=[...pointers.values()][0];
+  if(pointers.size>0)return;
+  painting=false;paintingNow=false;panLast=null;
+  if(cancelled){lastCell=null;return;}
   const p=pos(e);
   if(!moved&&performance.now()-downAt<350){
-    // tap: resident first, then their home, else paint one cell
+    // tap: resident first, then their home, else paint one cell (brush only)
     let hit=null,best=1e9;
     folks.forEach(f=>{if(f.gone)return;const [cx,cy]=iso(f.px,f.py);
       const d=Math.hypot(p[0]-cx,p[1]-(cy-TH*.4));if(d<best){best=d;hit=f;}});
@@ -961,11 +1022,12 @@ cv.addEventListener('pointerup',e=>{
     const c=pick(...p);
     if(c){const homeHit=folks.find(f=>!f.gone&&f.home[0]===c[0]&&f.home[1]===c[1]);
       if(homeHit&&tool!==0){showCard(homeHit);pop(700);lastCell=null;return;}
-      paintCell(c[0],c[1]);}
+      if(tool!==null)paintCell(c[0],c[1]);}
   }
   lastCell=null;
-});
-cv.addEventListener('pointercancel',()=>{painting=false;paintingNow=false;lastCell=null;});
+}
+cv.addEventListener('pointerup',e=>endPointer(e,false));
+cv.addEventListener('pointercancel',e=>endPointer(e,true));
 const rentEl=document.getElementById('rent');
 function rentLabel(){
   const per=Math.round(30*rentPct/100);
@@ -978,9 +1040,9 @@ rentEl.addEventListener('input',()=>{rentPct=+rentEl.value;rentLabel();
 window.addEventListener('resize',resize);
 resize();hud();rentLabel();
 requestAnimationFrame(draw);
-window.__game={folks,grid,paintCell,settleDay,refreshHappy,setTool(v){tool=v;},
+window.__game={folks,grid,paintCell,settleDay,refreshHappy,setTool(v){tool=v;syncToolBar();},
   setRent(v){rentPct=v;rentEl.value=v;rentLabel();folks.forEach(f=>{if(!f.gone)refreshHappy(f);});},
-  get coins(){return coins;},get day(){return day;},reputation,avgHappy,expandTown,canDonate,get N(){return N;},get medals(){return medals;},setCoins(v){coins=v;},inviteSpecial,showRecords,maybeBullyEvent,get bullyState(){return bullyState;},setBully(v){bullyState=v;},get records(){return records;},seasonLabel,isMarketDay,isCNY,setDay(v){day=v;},get folksAll(){return folks;},dirFromMove,dailyHousehold,houseLvAt,get gridLv(){return gridLv;},setGhost(v){ghostMode=v;},setHover(c){hoverCell=c;},setPainting(v){paintingNow=v;}};
+  get coins(){return coins;},get day(){return day;},reputation,avgHappy,expandTown,canDonate,get N(){return N;},get medals(){return medals;},setCoins(v){coins=v;},inviteSpecial,showRecords,maybeBullyEvent,get bullyState(){return bullyState;},setBully(v){bullyState=v;},get records(){return records;},seasonLabel,isMarketDay,isCNY,setDay(v){day=v;},get folksAll(){return folks;},dirFromMove,dailyHousehold,houseLvAt,get gridLv(){return gridLv;},setHover(c){hoverCell=c;},setPainting(v){paintingNow=v;},selectTool,get tool(){return tool;},tileAlpha,panBy,setZoom,resetView,clampView,get view(){return {viewScale,panX,panY,TW,TH,OX,OY,W,H,N};}};
 </script>
 </body>
 </html>
