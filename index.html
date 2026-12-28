@@ -123,30 +123,12 @@ function goalText(){
   if(!has(5))return '🎯 小目标：街边建1间菜市场（200金币）';
   if(!has(6))return '🎯 小目标：再建一间茶馆（150金币）';
   if(!has(7))return '🎯 小目标：再建榕树广场（100金币）';
-  if(presentFolks().length<5)return '🎯 小目标：口碑到68，迎接新邻居（现在'+reputation()+'）';
+  const p=presentFolks();
+  const far=p.some(f=>[5,6,7].some(t=>walkDist(f.home,t)>7));
+  if(far&&reputation()<68)return '🎯 设施离乡亲太远或没通路：在老街边补建/修街道连通，口碑才会涨（现在'+reputation()+'）';
+  if(p.length<5)return '🎯 小目标：口碑到68，迎接新邻居（现在'+reputation()+'）';
   if(expandLv<2)return '🎯 小目标：扩建小镇，或等乡亲合力扩建';
   return '🏮 小镇热闹起来了，陪乡亲过好每一天';}
-function hud(){const hintEl=document.getElementById('hint');
-  if(hintEl)hintEl.textContent=goalText();document.getElementById('hud').textContent='第'+day+'天 '+seasonLabel()+(isMarketDay()?'·赶集':'')+' · 🪙'+coins+' · 口碑'+reputation()+'/100 · '+presentFolks().length+'户'+(medals.length?' · '+medals.join(' '):'');
-  const ec=document.getElementById('expCoins'),ed=document.getElementById('expDonate');
-  if(ec)ec.textContent=expandLv>=2?'🗺️ 已扩至最大':'🗺️ 扩建小镇 · '+(EXPAND_COST[expandLv]||'-')+'金币';
-  if(ed)ed.textContent=expandLv>=2?'❤️ 乡亲安居':'❤️ 乡亲合力扩建'+(canDonate()?'（可以扩建啦）':'（幸福满75、住满5户）');}
-
-// BFS walking distance from home door over street/facility tiles to nearest facility of type
-function walkDist(home,type){
-  const starts=DIRS.map(([dx,dy])=>[home[0]+dx,home[1]+dy]).filter(([x,y])=>inside(x,y));
-  const seen=new Set(),q=[];
-  starts.forEach(([x,y])=>{const t=at(x,y);
-    if(t===type)return 0;
-    if(t===2||t>=5){seen.add(idx(x,y));q.push([x,y,1]);}});
-  for(const [x,y] of starts)if(at(x,y)===type)return 0;
-  while(q.length){const [x,y,d]=q.shift();
-    for(const [dx,dy] of DIRS){const nx=x+dx,ny=y+dy;if(!inside(nx,ny))continue;
-      if(at(nx,ny)===type)return d;
-      const t=at(nx,ny);
-      if((t===2||t>=5)&&!seen.has(idx(nx,ny))){seen.add(idx(nx,ny));q.push([nx,ny,d+1]);}}}
-  return 99;
-}
 function nearCount(home,types,r){
   let c=0;for(let y=home[1]-r;y<=home[1]+r;y++)for(let x=home[0]-r;x<=home[0]+r;x++)
     if(inside(x,y)&&types.includes(at(x,y)))c++;
@@ -534,6 +516,8 @@ function showModal(title,body,buttons){
 }
 const hadSave=loadGame();hud();
 document.getElementById('btnInvite').onclick=()=>inviteSpecial();
+document.getElementById('expCoins').onclick=()=>expandTown('coins');
+document.getElementById('expDonate').onclick=()=>expandTown('donate');
 document.getElementById('btnMusic').onclick=e=>{e.target.textContent=toggleMusic()?'🔇 音乐':'🎵 音乐';};
 document.getElementById('btnRecords').onclick=()=>showRecords();
 document.getElementById('btnGhost').onclick=e=>{ghostMode=!ghostMode;
