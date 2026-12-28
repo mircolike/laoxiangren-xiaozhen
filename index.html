@@ -134,6 +134,25 @@ function nearCount(home,types,r){
     if(inside(x,y)&&types.includes(at(x,y)))c++;
   return c;
 }
+function hud(){const hintEl=document.getElementById('hint');
+  if(hintEl)hintEl.textContent=goalText();document.getElementById('hud').textContent='第'+day+'天 '+seasonLabel()+(isMarketDay()?'·赶集':'')+' · 🪙'+coins+' · 口碑'+reputation()+'/100 · '+presentFolks().length+'户'+(medals.length?' · '+medals.join(' '):'');
+  const ec=document.getElementById('expCoins'),ed=document.getElementById('expDonate');
+  if(ec)ec.textContent=expandLv>=2?'🗺️ 已扩至最大':'🗺️ 扩建小镇 · '+(EXPAND_COST[expandLv]||'-')+'金币';
+  if(ed)ed.textContent=expandLv>=2?'❤️ 乡亲安居':'❤️ 乡亲合力扩建'+(canDonate()?'（可以扩建啦）':'（幸福满75、住满5户）');}
+function walkDist(home,type){
+  const starts=DIRS.map(([dx,dy])=>[home[0]+dx,home[1]+dy]).filter(([x,y])=>inside(x,y));
+  const seen=new Set(),q=[];
+  starts.forEach(([x,y])=>{const t=at(x,y);
+    if(t===type)return 0;
+    if(t===2||t>=5){seen.add(idx(x,y));q.push([x,y,1]);}});
+  for(const [x,y] of starts)if(at(x,y)===type)return 0;
+  while(q.length){const [x,y,d]=q.shift();
+    for(const [dx,dy] of DIRS){const nx=x+dx,ny=y+dy;if(!inside(nx,ny))continue;
+      if(at(nx,ny)===type)return d;
+      const t=at(nx,ny);
+      if((t===2||t>=5)&&!seen.has(idx(nx,ny))){seen.add(idx(nx,ny));q.push([nx,ny,d+1]);}}}
+  return 99;
+}
 function calcDims(f){
   const home=f.home;
   const streetNear=DIRS.some(([dx,dy])=>at(home[0]+dx,home[1]+dy)===2);
