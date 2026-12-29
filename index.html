@@ -432,7 +432,8 @@ function drawSprite(name,cx,baseY,w){
   return true;
 }
 // 无脚小人（老板 2026-12-29：仿《监狱建筑师》不画脚，滑动更自然）
-// 人物精灵裁掉底部 20%（腿脚），下缘 8% 渐隐收进影子；预渲染离屏图
+// 裁掉底部 20%（腿脚），完全不透明；底部 16% 逐行向中心收窄成圆底实心收口
+// （衣摆自然收圆），不渐隐、不半透明、不画地面影子；预渲染离屏图
 const PERSON_CROP=0.80;
 const personCache={};
 function buildPersonCache(){
@@ -443,12 +444,14 @@ function buildPersonCache(){
     const ch=Math.round(m[3]*PERSON_CROP);
     const c=mk();c.width=m[2];c.height=ch;
     const g=c.getContext('2d');
-    g.drawImage(atlasImg,m[0],m[1],m[2],ch,0,0,m[2],ch);
-    const fade=Math.round(ch*0.10);
-    const grad=g.createLinearGradient(0,ch-fade,0,ch);
-    grad.addColorStop(0,'rgba(0,0,0,0)');grad.addColorStop(1,'rgba(0,0,0,1)');
-    g.globalCompositeOperation='destination-out';
-    g.fillStyle=grad;g.fillRect(0,ch-fade,m[2],fade);
+    const taper=Math.round(ch*0.16),t0=ch-taper;
+    g.drawImage(atlasImg,m[0],m[1],m[2],t0,0,0,m[2],t0);
+    for(let y=t0;y<ch;y++){
+      const t=(y-t0)/taper;
+      const f=Math.max(0.45,Math.cos(t*1.2566)); // 72°，底行收至 45% 宽
+      const dw=m[2]*f;
+      g.drawImage(atlasImg,m[0],m[1]+y,m[2],1,(m[2]-dw)/2,y,dw,1);
+    }
     personCache[name]=c;
   }
 }
@@ -570,8 +573,6 @@ function drawPlot(i,now){
 function drawFolk(f,now){
   const [sx,sy]=w2s(f.px,f.py);
   const w=Math.max(24,46*cam.s);
-  ctx.fillStyle='rgba(90,60,30,.18)';
-  ctx.beginPath();ctx.ellipse(sx,sy,w*.34,w*.12,0,0,6.29);ctx.fill();
   drawPerson(f.sprite,sx,sy,w);
   const bubble=(f.bubbleHold&&day<=f.bubbleHold)?f.bubble:f.bubble;
   if(bubble&&(Math.floor(now/6000)+f.id)%2===0){
